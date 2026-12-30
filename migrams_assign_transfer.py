@@ -79,7 +79,6 @@ def handle_error_popup(page):
 
 
 def is_not_eligible_on_confirm_page(page, passport_no):
-    """confirm-transfer পেজে Non-Eligible টেবিলে পাসপোর্ট থাকলে বা Eligible সংখ্যা 0 হলে True রিটার্ন করবে।"""
     try:
         body_text = (page.locator("body").inner_text() or "").lower()
         if "total no. of eligible workers" in body_text and "total no. of eligible workers\n0" in body_text:
@@ -134,7 +133,7 @@ def select_recruitment_agent(page, agent_name):
     if short_q and short_q.lower() != agent_name.lower():
         queries.append(short_q)
 
-    # ১. Select2 ড্রপডাউন হলে (MIGRAMS/FWCMS-এ সবচেয়ে বেশি থাকে)
+    # ১. Select2 ড্রপডাউন
     s2 = page.locator(".select2-selection:visible, span.select2-selection--single:visible").first
     if s2.count() > 0:
         try:
@@ -156,7 +155,7 @@ def select_recruitment_agent(page, agent_name):
         except Exception:
             pass
 
-    # ২. সাধারণ <select> হলে (visible বা hidden সহ)
+    # ২. সাধারণ <select>
     select_el = page.locator("select[name*='agent' i], select[id*='agent' i], select").first
     if select_el.count() > 0:
         try:
@@ -173,7 +172,7 @@ def select_recruitment_agent(page, agent_name):
         except Exception:
             pass
 
-    # ৩. কাস্টম সার্চ ইনপুট / combobox / Bootstrap Select হলে
+    # ৩. কাস্টম ইনপুট / combobox / Bootstrap Select
     candidates = [
         page.locator("input[placeholder*='Agent' i]:visible"),
         page.locator("input[name*='agent' i]:visible"),
@@ -489,7 +488,7 @@ with sync_playwright() as p:
             ).first
             slip_btn.wait_for(state="visible", timeout=15000)
             slip_btn.click(force=True)
-            page.wait_for_timeout(2800)
+            page.wait_for_timeout(3500)
 
             save_path = os.path.join(OUTPUT_FOLDER, f"{passport_no}.pdf")
             downloaded_ok = download_slip_pdf(context, page, before_page_ids, save_path, start_ts)
