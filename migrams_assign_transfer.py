@@ -85,7 +85,6 @@ def is_not_eligible_on_confirm_page(page, passport_no):
         if "total no. of eligible workers" in body_text and "total no. of eligible workers\n0" in body_text:
             return True
 
-        # Non-Eligible টেবিলের ভেতরে পাসপোর্ট নম্বর থাকলে
         non_eligible_section = page.locator(
             "div:has-text('LIST OF NON-ELIGIBLE WORKERS'), section:has-text('LIST OF NON-ELIGIBLE WORKERS')"
         )
@@ -130,8 +129,36 @@ def select_recruitment_agent(page, agent_name):
     if not agent_name or agent_name.lower() == "nan":
         return False
 
+    queries = [agent_name]
+    short_q = " ".join(agent_name.split()[:2])
+    if short_q and short_q.lower() != agent_name.lower():
+        queries.append(short_q)
+
+    # ১. Select2 ড্রপডাউন হলে (MIGRAMS/FWCMS-এ সবচেয়ে বেশি থাকে)
+    s2 = page.locator(".select2-selection:visible, span.select2-selection--single:visible").first
+    if s2.count() > 0:
+        try:
+            s2.click(force=True)
+            page.wait_for_timeout(400)
+            s2_input = page.locator("input.select2-search__field:visible").first
+            if s2_input.count() > 0:
+                s2_input.fill(agent_name)
+                page.wait_for_timeout(850)
+            for q in queries:
+                opt = page.locator(f".select2-results__option:visible:has-text('{q}')").first
+                if opt.count() > 0:
+                    opt.click(force=True)
+                    page.wait_for_timeout(400)
+                    return True
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(400)
+            return True
+        except Exception:
+            pass
+
+    # ২. সাধারণ <select> হলে (visible বা hidden সহ)
     select_el = page.locator("select[name*='agent' i], select[id*='agent' i], select").first
-    if select_el.count() > 0 and select_el.is_visible():
+    if select_el.count() > 0:
         try:
             options = select_el.locator("option")
             for i in range(options.count()):
@@ -139,17 +166,20 @@ def select_recruitment_agent(page, agent_name):
                 if agent_name.lower() in txt.lower():
                     val = options.nth(i).get_attribute("value")
                     if val is not None:
-                        select_el.select_option(value=val)
+                        select_el.select_option(value=val, force=True)
+                        select_el.evaluate("el => el.dispatchEvent(new Event('change', { bubbles: true }))")
                         page.wait_for_timeout(400)
                         return True
         except Exception:
             pass
 
+    # ৩. কাস্টম সার্চ ইনপুট / combobox / Bootstrap Select হলে
     candidates = [
         page.locator("input[placeholder*='Agent' i]:visible"),
         page.locator("input[name*='agent' i]:visible"),
         page.locator("input[id*='agent' i]:visible"),
-        page.locator("label:has-text('Select Recruitment Agent')").locator("..").locator("input:visible, [role='combobox']:visible"),
+        page.locator("button.dropdown-toggle:visible"),
+        page.locator("label:has-text('Select Recruitment Agent')").locator("..").locator("input:visible, [role='combobox']:visible, .chosen-single:visible"),
     ]
 
     target_box = None
@@ -162,15 +192,18 @@ def select_recruitment_agent(page, agent_name):
         return False
 
     target_box.click(force=True)
-    page.wait_for_timeout(250)
-    target_box.press("Control+a")
-    target_box.fill(agent_name)
-    page.wait_for_timeout(850)
+    page.wait_for_timeout(300)
 
-    queries = [agent_name]
-    short_q = " ".join(agent_name.split()[:2])
-    if short_q and short_q.lower() != agent_name.lower():
-        queries.append(short_q)
+    search_box = page.locator("input[type='search']:visible, .bs-searchbox input:visible, .chosen-search input:visible").first
+    if search_box.count() > 0:
+        search_box.fill(agent_name)
+    else:
+        try:
+            target_box.fill(agent_name)
+        except Exception:
+            page.keyboard.type(agent_name, delay=30)
+
+    page.wait_for_timeout(850)
 
     for q in queries:
         option = page.locator(
@@ -183,7 +216,7 @@ def select_recruitment_agent(page, agent_name):
             return True
 
     page.keyboard.press("ArrowDown")
-    page.wait_for_timeout(250)
+    page.wait_for_timeout(200)
     page.keyboard.press("Enter")
     page.wait_for_timeout(400)
     return True
