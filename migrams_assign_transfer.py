@@ -223,38 +223,32 @@ def click_pdf_download_button(page):
     targets = [page] + list(page.frames)
     for target in targets:
         try:
-            # ১. সরাসরি Playwright দিয়ে #save / Download বাটনে ক্লিক
-            btn = target.locator(
-                "cr-icon-button#save, cr-icon-button[aria-label='Download'], "
-                "button[aria-label='Download'], [title='Download']"
-            ).first
-            if btn.count() > 0:
-                btn.scroll_into_view_if_needed(timeout=1500)
-                btn.click(force=True, timeout=3000)
-                return True
-        except Exception:
-            pass
-
-        try:
-            # ২. Shadow DOM-এর ভেতর থেকে সরাসরি #save বা Download বাটন ক্লিক (Drive বাটন এড়িয়ে)
+            # ১. Shadow DOM থেকে শুধু আসল Download (#save) বাটন খুঁজে ক্লিক (Drive বাটন সম্পূর্ণ বাদ)
             clicked = target.evaluate("""
                 () => {
-                    function findDownload(root) {
+                    function findTrueDownload(root) {
                         if (!root) return null;
-                        const el = root.querySelector("cr-icon-button#save, [id='save'], [aria-label='Download']");
-                        if (el && !el.disabled) {
+                        const candidates = root.querySelectorAll("cr-icon-button, button");
+                        for (const el of candidates) {
+                            if (el.disabled) continue;
+                            const id = (el.id || '').toLowerCase();
                             const label = (el.getAttribute('aria-label') || el.getAttribute('title') || '').toLowerCase();
-                            if (!label.includes('drive')) return el;
+                            // Drive ও Print বাটন বাদ দেওয়া
+                            if (id.includes('drive') || label.includes('drive') || id.includes('print')) continue;
+                            // আসল Download বাটন
+                            if (id === 'save' || id === 'download' || label === 'download' || label === 'save') {
+                                return el;
+                            }
                         }
                         for (const child of root.querySelectorAll("*")) {
                             if (child.shadowRoot) {
-                                const found = findDownload(child.shadowRoot);
+                                const found = findTrueDownload(child.shadowRoot);
                                 if (found) return found;
                             }
                         }
                         return null;
                     }
-                    const btn = findDownload(document);
+                    const btn = findTrueDownload(document);
                     if (btn) {
                         btn.scrollIntoView({ block: 'center' });
                         btn.click();
@@ -264,6 +258,16 @@ def click_pdf_download_button(page):
                 }
             """)
             if clicked:
+                return True
+        except Exception:
+            pass
+
+        try:
+            # ২. ফলব্যাক: সরাসরি cr-icon-button#save ক্লিক
+            btn = target.locator("cr-icon-button#save").last
+            if btn.count() > 0:
+                btn.scroll_into_view_if_needed(timeout=1500)
+                btn.click(force=True, timeout=3000)
                 return True
         except Exception:
             pass
